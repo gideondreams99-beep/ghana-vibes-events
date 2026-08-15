@@ -83,16 +83,20 @@ async function renderHome(container) {
             const eventId = doc.id;
             html += `
                 <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden shadow-lg">
-                    <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" alt="${ev.title}" class="w-full h-40 object-cover">
-                    <div class="p-4">
-                        <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full font-semibold">${ev.category || 'Event'}</span>
-                        <h4 class="font-bold text-base mt-2">${ev.title}</h4>
-                        <p class="text-xs text-gray-400 mt-1">📍 ${ev.venue}</p>
-                        <p class="text-xs text-gray-400">📅 ${ev.date}</p>
-                        <div class="mt-4 flex justify-between items-center">
-                            <span class="font-bold text-yellow-400">${ev.price}</span>
-                            <button onclick="window.bookTicket('${eventId}', '${ev.title.replace(/'/g, "\\'")}', '${ev.venue}', '${ev.date}', '${ev.price}')" class="bg-yellow-500 text-gray-950 px-4 py-1.5 rounded-xl font-bold text-xs">Get Ticket</button>
+                    <!-- Make the image and text clickable to view details -->
+                    <div onclick="window.viewEvent('${eventId}')" class="active:opacity-75 transition">
+                        <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" alt="${ev.title}" class="w-full h-40 object-cover">
+                        <div class="p-4 pb-0">
+                            <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full font-semibold">${ev.category || 'Event'}</span>
+                            <h4 class="font-bold text-base mt-2">${ev.title}</h4>
+                            <p class="text-xs text-gray-400 mt-1">📍 ${ev.venue}</p>
+                            <p class="text-xs text-gray-400">📅 ${ev.date}</p>
                         </div>
+                    </div>
+                    
+                    <div class="p-4 pt-4 flex justify-between items-center">
+                        <span class="font-bold text-yellow-400">${ev.price}</span>
+                        <button onclick="window.bookTicket('${eventId}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" class="bg-yellow-500 text-gray-950 px-4 py-1.5 rounded-xl font-bold text-xs active:opacity-75">Get Ticket</button>
                     </div>
                 </div>
             `;
@@ -103,6 +107,107 @@ async function renderHome(container) {
         document.getElementById('events-list').innerHTML = `<p class="text-xs text-red-500 text-center py-6">Failed to load events.</p>`;
     }
 }
+
+// ==========================================
+// EVENT DETAILS & SAVE VIEW
+// ==========================================
+window.viewEvent = async function(eventId) {
+    const container = document.getElementById('app-container');
+    container.innerHTML = `<p class="text-xs text-gray-500 text-center py-10">Loading event details...</p>`;
+
+    try {
+        const docRef = await db.collection('events').doc(eventId).get();
+        if (!docRef.exists) return;
+        const ev = docRef.data();
+
+        // Check if user has saved this event
+        let isSaved = false;
+        let savedDocId = null;
+        if (currentUser) {
+            const savedQuery = await db.collection('saved_events')
+                .where("userId", "==", currentUser.uid)
+                .where("eventId", "==", eventId).get();
+            if (!savedQuery.empty) {
+                isSaved = true;
+                savedDocId = savedQuery.docs[0].id;
+            }
+        }
+
+        container.innerHTML = `
+            <div class="mb-4 flex items-center justify-between">
+                <button onclick="window.switchTab('home')" class="bg-gray-800 p-2 rounded-full text-white text-xs">⬅ Back</button>
+                <button onclick="window.toggleSave('${eventId}', ${isSaved}, '${savedDocId}')" class="bg-gray-900 border border-gray-800 p-2 rounded-full text-lg active:scale-90 transition">
+                    ${isSaved ? '❤️' : '🤍'}
+                </button>
+            </div>
+            
+            <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" class="w-full h-56 object-cover rounded-2xl shadow-lg mb-4">
+            
+            <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-3 py-1 rounded-full font-semibold">${ev.category || 'Event'}</span>
+            <h2 class="text-2xl font-bold mt-3">${ev.title}</h2>
+            
+            <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 mt-4 space-y-3">
+                <div class="flex items-center space-x-3">
+                    <span class="text-xl">📅</span>
+                    <div>
+                        <p class="text-xs text-gray-400">Date & Time</p>
+                        <p class="text-sm font-semibold">${ev.date}</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <span class="text-xl">📍</span>
+                    <div>
+                        <p class="text-xs text-gray-400">Location</p>
+                        <p class="text-sm font-semibold">${ev.venue}</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <span class="text-xl">🎟️</span>
+                    <div>
+                        <p class="text-xs text-gray-400">Ticket Price</p>
+                        <p class="text-sm font-semibold text-yellow-400">${ev.price}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 pb-6">
+                <h3 class="font-bold mb-2">About Event</h3>
+                <p class="text-sm text-gray-400 leading-relaxed">Join us for an unforgettable experience at ${ev.venue}. Secure your tickets early before they sell out!</p>
+            </div>
+
+            <button onclick="window.bookTicket('${eventId}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" 
+                class="w-full bg-yellow-500 text-gray-950 font-bold py-4 rounded-xl text-lg shadow-xl shadow-yellow-500/20 active:opacity-75">
+                Buy Ticket - ${ev.price}
+            </button>
+        `;
+    } catch (e) {
+        console.error("Error loading event: ", e);
+        container.innerHTML = `<p class="text-red-500">Error loading details.</p>`;
+    }
+};
+
+window.toggleSave = async function(eventId, isCurrentlySaved, savedDocId) {
+    if (!currentUser) {
+        alert("Please log in to save events.");
+        return window.switchTab('profile');
+    }
+
+    try {
+        if (isCurrentlySaved && savedDocId) {
+            await db.collection('saved_events').doc(savedDocId).delete();
+        } else {
+            await db.collection('saved_events').add({
+                userId: currentUser.uid,
+                eventId: eventId,
+                savedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+        }
+        // Refresh the view to update the heart icon
+        window.viewEvent(eventId);
+    } catch (e) {
+        console.error("Error saving event: ", e);
+    }
+};
 
 // ==========================================
 // SEARCH & DISCOVERY VIEW
@@ -132,39 +237,26 @@ async function renderSearch(container) {
     try {
         const querySnapshot = await db.collection('events').get();
         window.allEvents = []; 
-        
-        querySnapshot.forEach((doc) => {
-            window.allEvents.push({ id: doc.id, ...doc.data() });
-        });
-
+        querySnapshot.forEach((doc) => { window.allEvents.push({ id: doc.id, ...doc.data() }); });
         window.renderSearchResults(window.allEvents);
 
         document.getElementById('search-input').addEventListener('input', (e) => {
             const searchTerm = e.target.value.toLowerCase();
             const filtered = window.allEvents.filter(ev => 
-                ev.title.toLowerCase().includes(searchTerm) || 
-                ev.venue.toLowerCase().includes(searchTerm) ||
-                (ev.category && ev.category.toLowerCase().includes(searchTerm))
+                (ev.title || '').toLowerCase().includes(searchTerm) || 
+                (ev.venue || '').toLowerCase().includes(searchTerm)
             );
             window.renderSearchResults(filtered);
         });
-
     } catch (error) {
         console.error("Error loading search events: ", error);
-        document.getElementById('search-results').innerHTML = `<p class="text-xs text-red-500 text-center">Failed to load events.</p>`;
     }
 }
 
 window.renderSearchResults = function(eventsArray) {
     const resultsContainer = document.getElementById('search-results');
-    
     if (eventsArray.length === 0) {
-        resultsContainer.innerHTML = `
-            <div class="text-center py-10">
-                <p class="text-gray-500 text-sm">No events found.</p>
-                <p class="text-xs text-gray-600 mt-1">Try a different search term or category.</p>
-            </div>
-        `;
+        resultsContainer.innerHTML = `<div class="text-center py-10"><p class="text-gray-500 text-sm">No events found.</p></div>`;
         return;
     }
 
@@ -172,14 +264,14 @@ window.renderSearchResults = function(eventsArray) {
     eventsArray.forEach(ev => {
         html += `
             <div class="bg-gray-900 border border-gray-800 rounded-xl p-3 flex space-x-3 items-center">
-                <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=150'}" alt="${ev.title}" class="w-20 h-20 object-cover rounded-lg">
+                <img onclick="window.viewEvent('${ev.id}')" src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=150'}" alt="${ev.title}" class="w-20 h-20 object-cover rounded-lg active:opacity-75">
                 <div class="flex-1 overflow-hidden">
                     <span class="text-[9px] uppercase tracking-wider text-yellow-500 font-semibold block mb-0.5">${ev.category || 'Event'}</span>
-                    <h4 class="font-bold text-sm leading-tight truncate w-full">${ev.title}</h4>
+                    <h4 onclick="window.viewEvent('${ev.id}')" class="font-bold text-sm leading-tight truncate w-full active:opacity-75">${ev.title}</h4>
                     <p class="text-[11px] text-gray-400 mt-1 truncate w-full">📍 ${ev.venue}</p>
                     <div class="flex justify-between items-center mt-2">
                         <span class="text-xs font-bold text-yellow-400">${ev.price}</span>
-                        <button onclick="window.bookTicket('${ev.id}', '${ev.title.replace(/'/g, "\\'")}', '${ev.venue}', '${ev.date}', '${ev.price}')" class="bg-gray-800 text-white px-3 py-1 rounded-lg text-[10px] font-bold border border-gray-700">Get Ticket</button>
+                        <button onclick="window.bookTicket('${ev.id}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" class="bg-gray-800 text-white px-3 py-1 rounded-lg text-[10px] font-bold border border-gray-700">Get Ticket</button>
                     </div>
                 </div>
             </div>
@@ -198,14 +290,10 @@ window.filterCategory = function(category) {
         }
     });
 
-    const searchInput = document.getElementById('search-input');
-    if(searchInput) searchInput.value = ''; 
-
     if (category === 'All') {
         window.renderSearchResults(window.allEvents);
     } else {
-        const filtered = window.allEvents.filter(ev => ev.category === category);
-        window.renderSearchResults(filtered);
+        window.renderSearchResults(window.allEvents.filter(ev => ev.category === category));
     }
 };
 
@@ -251,10 +339,7 @@ window.publishEvent = async function() {
     const date = document.getElementById('event-date').value;
     const price = document.getElementById('event-price').value;
 
-    if (!title || !venue) {
-        alert("Please fill in at least the Title and Venue.");
-        return;
-    }
+    if (!title || !venue) { return alert("Please fill in at least the Title and Venue."); }
 
     try {
         await db.collection('events').add({
@@ -270,7 +355,6 @@ window.publishEvent = async function() {
         alert("Event published successfully! 🎉");
         window.switchTab('home');
     } catch (e) {
-        console.error("Error adding document: ", e);
         alert("Error publishing event.");
     }
 }
@@ -281,8 +365,7 @@ window.publishEvent = async function() {
 window.bookTicket = async function(eventId, title, venue, date, price) {
     if (!currentUser) {
         alert("Please sign in first to book a ticket.");
-        window.switchTab('profile');
-        return;
+        return window.switchTab('profile');
     }
 
     try {
@@ -299,7 +382,6 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
         alert("Ticket booked successfully! Check 'My Tickets'. 🎉");
         window.switchTab('tickets');
     } catch (e) {
-        console.error("Error booking ticket: ", e);
         alert("Failed to book ticket.");
     }
 }
@@ -328,10 +410,7 @@ async function renderMyTickets(container) {
         const ticketsListEl = document.getElementById('tickets-list');
 
         if (querySnapshot.empty) {
-            ticketsListEl.innerHTML = `
-                <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center py-10">
-                    <p class="text-gray-400 text-sm">No tickets purchased yet. Get one from the Home feed!</p>
-                </div>`;
+            ticketsListEl.innerHTML = `<div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center py-10"><p class="text-gray-400 text-sm">No tickets purchased yet. Get one from the Home feed!</p></div>`;
             return;
         }
 
@@ -342,7 +421,7 @@ async function renderMyTickets(container) {
                 <div class="bg-gradient-to-br from-gray-900 to-gray-900 border border-yellow-500/30 rounded-2xl p-4 shadow-xl relative overflow-hidden">
                     <div class="absolute top-0 right-0 bg-yellow-500 text-gray-950 font-bold text-[10px] px-3 py-1 rounded-bl-xl">VALID TICKET</div>
                     <span class="text-[10px] uppercase tracking-wider text-yellow-500 font-semibold">Ghana Vibes Pass</span>
-                    <h4 class="font-bold text-lg mt-1 truncate w-64">${t.title}</h4>
+                    <h4 onclick="window.viewEvent('${t.eventId}')" class="font-bold text-lg mt-1 truncate w-64 active:opacity-75">${t.title}</h4>
                     <p class="text-xs text-gray-300 mt-1 truncate">📍 ${t.venue}</p>
                     <p class="text-xs text-gray-400">📅 ${t.date}</p>
                     
@@ -364,7 +443,6 @@ async function renderMyTickets(container) {
         });
         ticketsListEl.innerHTML = html;
     } catch (error) {
-        console.error("Error loading tickets:", error);
         document.getElementById('tickets-list').innerHTML = `<p class="text-xs text-red-500 text-center py-6">Failed to load tickets.</p>`;
     }
 }
