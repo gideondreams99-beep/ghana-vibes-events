@@ -27,7 +27,7 @@ auth.onAuthStateChanged((user) => {
     currentUser = user;
     if (window.currentTabName === 'profile') {
         const container = document.getElementById('app-container');
-        if (container) renderProfile(container);
+        if (container) window.renderProfile(container);
     }
 });
 
@@ -44,7 +44,7 @@ window.switchTab = function(tabName) {
     else if (tabName === 'search') renderSearch(container);
     else if (tabName === 'create') renderCreateEvent(container);
     else if (tabName === 'tickets') renderMyTickets(container);
-    else if (tabName === 'profile') renderProfile(container);
+    else if (tabName === 'profile') window.renderProfile(container);
 };
 
 // ==========================================
@@ -83,7 +83,6 @@ async function renderHome(container) {
             const eventId = doc.id;
             html += `
                 <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden shadow-lg">
-                    <!-- Make the image and text clickable to view details -->
                     <div onclick="window.viewEvent('${eventId}')" class="active:opacity-75 transition">
                         <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" alt="${ev.title}" class="w-full h-40 object-cover">
                         <div class="p-4 pb-0">
@@ -120,7 +119,6 @@ window.viewEvent = async function(eventId) {
         if (!docRef.exists) return;
         const ev = docRef.data();
 
-        // Check if user has saved this event
         let isSaved = false;
         let savedDocId = null;
         if (currentUser) {
@@ -135,7 +133,7 @@ window.viewEvent = async function(eventId) {
 
         container.innerHTML = `
             <div class="mb-4 flex items-center justify-between">
-                <button onclick="window.switchTab('home')" class="bg-gray-800 p-2 rounded-full text-white text-xs">⬅ Back</button>
+                <button onclick="window.switchTab('home')" class="bg-gray-800 px-3 py-1.5 rounded-full text-white text-xs font-bold active:scale-95 transition">⬅ Back</button>
                 <button onclick="window.toggleSave('${eventId}', ${isSaved}, '${savedDocId}')" class="bg-gray-900 border border-gray-800 p-2 rounded-full text-lg active:scale-90 transition">
                     ${isSaved ? '❤️' : '🤍'}
                 </button>
@@ -146,7 +144,7 @@ window.viewEvent = async function(eventId) {
             <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-3 py-1 rounded-full font-semibold">${ev.category || 'Event'}</span>
             <h2 class="text-2xl font-bold mt-3">${ev.title}</h2>
             
-            <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 mt-4 space-y-3">
+            <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 mt-4 space-y-3 shadow-lg">
                 <div class="flex items-center space-x-3">
                     <span class="text-xl">📅</span>
                     <div>
@@ -176,13 +174,13 @@ window.viewEvent = async function(eventId) {
             </div>
 
             <button onclick="window.bookTicket('${eventId}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" 
-                class="w-full bg-yellow-500 text-gray-950 font-bold py-4 rounded-xl text-lg shadow-xl shadow-yellow-500/20 active:opacity-75">
+                class="w-full bg-yellow-500 text-gray-950 font-bold py-4 rounded-xl text-lg shadow-xl shadow-yellow-500/20 active:opacity-75 transition">
                 Buy Ticket - ${ev.price}
             </button>
         `;
     } catch (e) {
         console.error("Error loading event: ", e);
-        container.innerHTML = `<p class="text-red-500">Error loading details.</p>`;
+        container.innerHTML = `<p class="text-red-500 text-center">Error loading details.</p>`;
     }
 };
 
@@ -202,7 +200,6 @@ window.toggleSave = async function(eventId, isCurrentlySaved, savedDocId) {
                 savedAt: firebase.firestore.FieldValue.serverTimestamp()
             });
         }
-        // Refresh the view to update the heart icon
         window.viewEvent(eventId);
     } catch (e) {
         console.error("Error saving event: ", e);
@@ -327,7 +324,7 @@ function renderCreateEvent(container) {
             <input type="date" id="event-date" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             <input type="text" id="event-price" placeholder="Ticket Price (e.g. GH₵ 50)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             
-            <button onclick="window.publishEvent()" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl mt-2">Publish Event</button>
+            <button onclick="window.publishEvent()" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl mt-2 active:opacity-75">Publish Event</button>
         </div>
     `;
 }
@@ -448,25 +445,96 @@ async function renderMyTickets(container) {
 }
 
 // ==========================================
-// PROFILE & AUTHENTICATION VIEW
+// NOTIFICATIONS VIEW
 // ==========================================
-function renderProfile(container) {
+window.showNotifications = function() {
+    const container = document.getElementById('app-container');
+    container.innerHTML = `
+        <div class="mb-6 flex items-center justify-between">
+            <h2 class="text-xl font-bold">🔔 Notifications</h2>
+            <button onclick="window.switchTab('home')" class="bg-gray-800 px-4 py-1.5 rounded-full text-white text-xs font-bold active:scale-95 transition">Done</button>
+        </div>
+        
+        <div class="space-y-3 pb-6">
+            <div class="bg-gray-900 border border-yellow-500/30 rounded-xl p-4 shadow-lg">
+                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">WELCOME</p>
+                <p class="text-sm font-semibold">Welcome to Ghana Vibes! 🇬🇭</p>
+                <p class="text-xs text-gray-400 mt-1">Start exploring trending events around you. Get your tickets early before they sell out.</p>
+            </div>
+            <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 opacity-75">
+                <p class="text-[10px] text-gray-500 font-bold tracking-wider mb-1">ACCOUNT</p>
+                <p class="text-sm font-semibold text-gray-300">Profile Ready</p>
+                <p class="text-xs text-gray-500 mt-1">Your account is fully set up for secure MoMo and card checkout.</p>
+            </div>
+        </div>
+    `;
+};
+
+// ==========================================
+// PROFILE, AUTH & SAVED EVENTS VIEW
+// ==========================================
+window.renderProfile = async function(container) {
     if (currentUser) {
         container.innerHTML = `
             <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
-            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl flex items-center space-x-4 mb-4">
+            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl flex items-center space-x-4 mb-6 shadow-lg">
                 <div class="w-12 h-12 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-xl">🇬🇭</div>
                 <div class="overflow-hidden">
                     <h4 class="font-bold truncate">${currentUser.email}</h4>
-                    <p class="text-xs text-gray-400">Verified Ghana Vibes Member</p>
+                    <p class="text-[10px] text-yellow-500 font-bold uppercase tracking-wider">Verified Member</p>
                 </div>
             </div>
-            <button onclick="window.handleLogout()" class="w-full bg-red-600/20 border border-red-600/40 text-red-400 font-bold py-3 rounded-xl text-sm transition active:bg-red-600/40">Log Out</button>
+            
+            <div class="mb-6">
+                <h3 class="font-bold text-md mb-3 flex items-center">
+                    <span>❤️ Saved Events</span>
+                </h3>
+                <div id="saved-events-list" class="space-y-3">
+                    <p class="text-xs text-gray-500 text-center py-4 bg-gray-900 border border-gray-800 rounded-xl">Loading your saved events...</p>
+                </div>
+            </div>
+
+            <button onclick="window.handleLogout()" class="w-full bg-red-600/10 border border-red-600/30 text-red-400 font-bold py-3 rounded-xl text-sm transition active:bg-red-600/30">Log Out</button>
         `;
+
+        try {
+            const savedSnapshot = await db.collection('saved_events').where("userId", "==", currentUser.uid).get();
+            const savedListEl = document.getElementById('saved-events-list');
+
+            if (savedSnapshot.empty) {
+                savedListEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-6 bg-gray-900 border border-gray-800 rounded-xl">You haven't saved any events yet.</p>`;
+                return;
+            }
+
+            let savedHtml = '';
+            for (let docSnap of savedSnapshot.docs) {
+                const savedData = docSnap.data();
+                const eventDoc = await db.collection('events').doc(savedData.eventId).get();
+                
+                if (eventDoc.exists) {
+                    const ev = eventDoc.data();
+                    savedHtml += `
+                        <div onclick="window.viewEvent('${eventDoc.id}')" class="bg-gray-900 border border-gray-800 rounded-xl p-3 flex space-x-3 items-center active:scale-[0.98] transition cursor-pointer">
+                            <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=150'}" class="w-16 h-16 object-cover rounded-lg">
+                            <div class="flex-1 overflow-hidden">
+                                <h4 class="font-bold text-sm leading-tight truncate w-full">${ev.title}</h4>
+                                <p class="text-[11px] text-yellow-500 font-semibold mt-0.5 truncate w-full">${ev.date}</p>
+                                <p class="text-[11px] text-gray-400 mt-0.5 truncate w-full">📍 ${ev.venue}</p>
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+            savedListEl.innerHTML = savedHtml;
+        } catch (error) {
+            console.error("Error loading saved events:", error);
+            document.getElementById('saved-events-list').innerHTML = `<p class="text-xs text-red-500 text-center">Failed to load saved events.</p>`;
+        }
+
     } else {
         container.innerHTML = `
             <h2 class="text-xl font-bold mb-4">🔐 Sign In / Sign Up</h2>
-            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl space-y-3">
+            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl space-y-3 shadow-lg">
                 <p class="text-xs text-gray-400 mb-2">Sign in or create an account to post events and buy tickets.</p>
                 <input type="email" id="auth-email" placeholder="Email address" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
                 <input type="password" id="auth-password" placeholder="Password" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
