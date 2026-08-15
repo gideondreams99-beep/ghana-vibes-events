@@ -7,6 +7,11 @@
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="style.custom.css">
+
+    <!-- Firebase Compat SDKs for mobile webview compatibility -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 </head>
 <body class="bg-gray-950 text-white font-sans antialiased pb-20">
 
@@ -23,19 +28,18 @@
 
     <!-- Main Dynamic Content Container -->
     <main id="app-container" class="p-4 max-w-md mx-auto">
-        <!-- Dynamic views will load here via JavaScript -->
+        <!-- Dynamic views will load here -->
     </main>
 
-    <!-- Bottom Navigation Bar (Mobile First) -->
+    <!-- Bottom Navigation Bar -->
     <nav class="fixed bottom-0 left-0 right-0 bg-gray-900 border-t border-gray-800 flex justify-around py-3 z-50 max-w-md mx-auto">
-        <button onclick="window.switchTab('home')" class="text-yellow-500 text-xs flex flex-col items-center">🔥 <span>Home</span></button>
-        <button onclick="window.switchTab('search')" class="text-gray-400 text-xs flex flex-col items-center">🔎 <span>Search</span></button>
-        <button onclick="window.switchTab('create')" class="text-gray-400 text-xs flex flex-col items-center">➕ <span>Create</span></button>
-        <button onclick="window.switchTab('tickets')" class="text-gray-400 text-xs flex flex-col items-center">🎫 <span>Tickets</span></button>
-        <button onclick="window.switchTab('profile')" class="text-gray-400 text-xs flex flex-col items-center">👤 <span>Profile</span></button>
+        <button onclick="window.switchTab('home')" class="text-yellow-500 text-xs flex flex-col items-center p-2">🔥 <span>Home</span></button>
+        <button onclick="window.switchTab('search')" class="text-gray-400 text-xs flex flex-col items-center p-2">🔎 <span>Search</span></button>
+        <button onclick="window.switchTab('create')" class="text-gray-400 text-xs flex flex-col items-center p-2">➕ <span>Create</span></button>
+        <button onclick="window.switchTab('tickets')" class="text-gray-400 text-xs flex flex-col items-center p-2">🎫 <span>Tickets</span></button>
+        <button onclick="window.switchTab('profile')" class="text-gray-400 text-xs flex flex-col items-center p-2">👤 <span>Profile</span></button>
     </nav>
 
-    <!-- Main JS entry point as a module -->
-    <script type="module" src="app.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>

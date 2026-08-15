@@ -1,23 +1,4 @@
-// Import Firebase SDKs from CDN
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { 
-    getAuth, 
-    signInWithEmailAndPassword, 
-    createUserWithEmailAndPassword, 
-    signOut, 
-    onAuthStateChanged 
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { 
-    getFirestore, 
-    collection, 
-    getDocs, 
-    addDoc, 
-    query, 
-    where, 
-    serverTimestamp 
-} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-// Your Firebase configuration
+// Firebase configuration
 const firebaseConfig = {
   apiKey: "AIzaSyC4H_PUMVbAFe0Urjsh05Kxp7OPcEvlRTg",
   authDomain: "ghana-vibes-app.firebaseapp.com",
@@ -27,42 +8,41 @@ const firebaseConfig = {
   appId: "1:222071478348:web:b978168f0813b85d52bce9"
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+// Initialize Firebase Safely
+try {
+    firebase.initializeApp(firebaseConfig);
+} catch (e) {
+    console.error("Firebase init error", e);
+}
+const auth = firebase.auth();
+const db = firebase.firestore();
 
-// Track current logged-in user globally
 let currentUser = null;
 
-onAuthStateChanged(auth, (user) => {
+// Track logged-in user state
+auth.onAuthStateChanged((user) => {
     currentUser = user;
-    const activeTab = document.getElementById('app-container');
-    if (activeTab && window.currentTabName === 'profile') {
-        renderProfile(activeTab);
+    if (window.currentTabName === 'profile') {
+        const container = document.getElementById('app-container');
+        if (container) renderProfile(container);
     }
 });
 
-// Switch Tabs Logic
+// GLOBAL: Switch Tabs Logic
 window.currentTabName = 'home';
 window.switchTab = function(tabName) {
     window.currentTabName = tabName;
     const container = document.getElementById('app-container');
+    if (!container) return;
     
-    if (tabName === 'home') {
-        renderHome(container);
-    } else if (tabName === 'search') {
-        renderSearch(container);
-    } else if (tabName === 'create') {
-        renderCreateEvent(container);
-    } else if (tabName === 'tickets') {
-        renderMyTickets(container);
-    } else if (tabName === 'profile') {
-        renderProfile(container);
-    }
-}
+    if (tabName === 'home') renderHome(container);
+    else if (tabName === 'search') renderSearch(container);
+    else if (tabName === 'create') renderCreateEvent(container);
+    else if (tabName === 'tickets') renderMyTickets(container);
+    else if (tabName === 'profile') renderProfile(container);
+};
 
-// Render Home View & Fetch Events
+// Render Home View
 async function renderHome(container) {
     container.innerHTML = `
         <div class="mb-6">
@@ -82,18 +62,18 @@ async function renderHome(container) {
     `;
 
     try {
-        const querySnapshot = await getDocs(collection(db, 'events'));
+        const querySnapshot = await db.collection('events').get();
         const eventsListEl = document.getElementById('events-list');
         
         if (querySnapshot.empty) {
-            eventsListEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-6">No events found in database yet.</p>`;
+            eventsListEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-6">No events found in database yet. Tap Create to add one!</p>`;
             return;
         }
 
         let html = '';
-        querySnapshot.forEach((docSnap) => {
-            const ev = docSnap.data();
-            const eventId = docSnap.id;
+        querySnapshot.forEach((doc) => {
+            const ev = doc.data();
+            const eventId = doc.id;
             html += `
                 <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden shadow-lg">
                     <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" alt="${ev.title}" class="w-full h-40 object-cover">
@@ -117,7 +97,7 @@ async function renderHome(container) {
     }
 }
 
-// Book Ticket Function
+// GLOBAL: Book Ticket
 window.bookTicket = async function(eventId, title, venue, date, price) {
     if (!currentUser) {
         alert("Please sign in first to book a ticket.");
@@ -126,7 +106,7 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
     }
 
     try {
-        await addDoc(collection(db, 'tickets'), {
+        await db.collection('tickets').add({
             userId: currentUser.uid,
             eventId: eventId,
             title: title,
@@ -134,7 +114,7 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
             date: date,
             price: price,
             ticketCode: 'GV-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
-            purchasedAt: serverTimestamp()
+            purchasedAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         alert("Ticket booked successfully! Check 'My Tickets'. 🎉");
         window.switchTab('tickets');
@@ -142,7 +122,7 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
         console.error("Error booking ticket: ", e);
         alert("Failed to book ticket.");
     }
-};
+}
 
 // Render Search View
 function renderSearch(container) {
@@ -173,14 +153,13 @@ function renderCreateEvent(container) {
             <input type="text" id="event-venue" placeholder="Venue (e.g. Labadi Beach, Accra)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             <input type="date" id="event-date" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             <input type="text" id="event-price" placeholder="Ticket Price (e.g. GH₵ 50)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
-            <button id="publish-btn" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl mt-2">Publish Event</button>
+            <button onclick="window.publishEvent()" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl mt-2">Publish Event</button>
         </div>
     `;
-
-    document.getElementById('publish-btn').addEventListener('click', publishEvent);
 }
 
-async function publishEvent() {
+// GLOBAL: Publish Event
+window.publishEvent = async function() {
     const title = document.getElementById('event-title').value;
     const venue = document.getElementById('event-venue').value;
     const date = document.getElementById('event-date').value;
@@ -192,7 +171,7 @@ async function publishEvent() {
     }
 
     try {
-        await addDoc(collection(db, 'events'), {
+        await db.collection('events').add({
             title: title,
             venue: venue,
             date: date || "Upcoming",
@@ -200,7 +179,7 @@ async function publishEvent() {
             category: "Music",
             organizerId: currentUser.uid,
             image: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500",
-            createdAt: serverTimestamp()
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         alert("Event published successfully! 🎉");
         window.switchTab('home');
@@ -210,7 +189,7 @@ async function publishEvent() {
     }
 }
 
-// Render Tickets View with QR Code Pass
+// Render Tickets View
 async function renderMyTickets(container) {
     if (!currentUser) {
         container.innerHTML = `
@@ -231,8 +210,7 @@ async function renderMyTickets(container) {
     `;
 
     try {
-        const q = query(collection(db, 'tickets'), where("userId", "==", currentUser.uid));
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await db.collection('tickets').where("userId", "==", currentUser.uid).get();
         const ticketsListEl = document.getElementById('tickets-list');
 
         if (querySnapshot.empty) {
@@ -244,8 +222,8 @@ async function renderMyTickets(container) {
         }
 
         let html = '';
-        querySnapshot.forEach((docSnap) => {
-            const t = docSnap.data();
+        querySnapshot.forEach((doc) => {
+            const t = doc.data();
             html += `
                 <div class="bg-gradient-to-br from-gray-900 to-gray-900 border border-yellow-500/30 rounded-2xl p-4 shadow-xl relative overflow-hidden">
                     <div class="absolute top-0 right-0 bg-yellow-500 text-gray-950 font-bold text-[10px] px-3 py-1 rounded-bl-xl">VALID TICKET</div>
@@ -260,7 +238,6 @@ async function renderMyTickets(container) {
                             <span class="font-mono font-bold text-sm text-yellow-400">${t.ticketCode}</span>
                         </div>
                         <div class="bg-white p-2 rounded-xl">
-                            <!-- Mock QR Code Graphic -->
                             <div class="w-12 h-12 bg-gray-950 grid grid-cols-3 gap-0.5 p-1">
                                 <div class="bg-white"></div><div class="bg-gray-950"></div><div class="bg-white"></div>
                                 <div class="bg-gray-950"></div><div class="bg-white"></div><div class="bg-gray-950"></div>
@@ -290,50 +267,54 @@ function renderProfile(container) {
                     <p class="text-xs text-gray-400">Verified Ghana Vibes Member</p>
                 </div>
             </div>
-            <button id="logout-btn" class="w-full bg-red-600/20 border border-red-600/40 text-red-400 font-bold py-3 rounded-xl text-sm">Log Out</button>
+            <button onclick="window.handleLogout()" class="w-full bg-red-600/20 border border-red-600/40 text-red-400 font-bold py-3 rounded-xl text-sm">Log Out</button>
         `;
-        document.getElementById('logout-btn').addEventListener('click', async () => {
-            await signOut(auth);
-            alert("Logged out successfully.");
-        });
     } else {
         container.innerHTML = `
-            <h2 class="text-xl font-bold mb-4">🔐 Account Access</h2>
+            <h2 class="text-xl font-bold mb-4">🔐 Sign In / Sign Up</h2>
             <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl space-y-3">
                 <p class="text-xs text-gray-400 mb-2">Sign in or create an account to post events and buy tickets.</p>
                 <input type="email" id="auth-email" placeholder="Email address" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
                 <input type="password" id="auth-password" placeholder="Password" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
                 
                 <div class="grid grid-cols-2 gap-2 pt-2">
-                    <button id="login-btn" class="bg-yellow-500 text-gray-950 font-bold py-2.5 rounded-xl text-xs">Sign In</button>
-                    <button id="signup-btn" class="bg-gray-800 text-yellow-500 border border-yellow-500/30 font-bold py-2.5 rounded-xl text-xs">Sign Up</button>
+                    <button onclick="window.handleLogin()" class="bg-yellow-500 text-gray-950 font-bold py-2.5 rounded-xl text-xs">Sign In</button>
+                    <button onclick="window.handleSignUp()" class="bg-gray-800 text-yellow-500 border border-yellow-500/30 font-bold py-2.5 rounded-xl text-xs">Sign Up</button>
                 </div>
             </div>
         `;
-
-        document.getElementById('login-btn').addEventListener('click', async () => {
-            const email = document.getElementById('auth-email').value;
-            const password = document.getElementById('auth-password').value;
-            try {
-                await signInWithEmailAndPassword(auth, email, password);
-                alert("Welcome back!");
-            } catch (error) {
-                alert("Login failed: " + error.message);
-            }
-        });
-
-        document.getElementById('signup-btn').addEventListener('click', async () => {
-            const email = document.getElementById('auth-email').value;
-            const password = document.getElementById('auth-password').value;
-            try {
-                await createUserWithEmailAndPassword(auth, email, password);
-                alert("Account created successfully!");
-            } catch (error) {
-                alert("Sign up failed: " + error.message);
-            }
-        });
     }
 }
 
-// Run initial home render on startup
-renderHome(document.getElementById('app-container'));
+// GLOBAL: Auth Actions
+window.handleLogin = async function() {
+    const email = document.getElementById('auth-email').value;
+    const password = document.getElementById('auth-password').value;
+    try {
+        await auth.signInWithEmailAndPassword(email, password);
+        alert("Welcome back!");
+    } catch (error) {
+        alert("Login failed: " + error.message);
+    }
+};
+
+window.handleSignUp = async function() {
+    const email = document.getElementById('auth-email').value;
+    const password = document.getElementById('auth-password').value;
+    try {
+        await auth.createUserWithEmailAndPassword(email, password);
+        alert("Account created successfully!");
+    } catch (error) {
+        alert("Sign up failed: " + error.message);
+    }
+};
+
+window.handleLogout = async function() {
+    await auth.signOut();
+    alert("Logged out successfully.");
+};
+
+// Initialize App When Window Loads (Prevents timing errors)
+window.onload = () => {
+    window.switchTab('home');
+};
