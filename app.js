@@ -22,7 +22,7 @@ let currentUser = null;
 window.selectedCity = 'All';
 
 // ==========================================
-// GLOBAL NOTIFICATIONS FUNCTION (FIXED)
+// GLOBAL NOTIFICATIONS FUNCTION
 // ==========================================
 window.showNotifications = function() {
     const container = document.getElementById('app-container');
@@ -35,9 +35,9 @@ window.showNotifications = function() {
         
         <div class="space-y-3 pb-6">
             <div class="bg-gray-900 border border-yellow-500/30 rounded-xl p-4 shadow-lg">
-                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">WELCOME</p>
-                <p class="text-sm font-semibold">Welcome to Ghana Vibes! 🇬🇭</p>
-                <p class="text-xs text-gray-400 mt-1">Explore events by city (Accra, Kumasi, etc.) or follow your favorite creators.</p>
+                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">TIKTOK ENGAGEMENT</p>
+                <p class="text-sm font-semibold">New Social Features Active! 🚀</p>
+                <p class="text-xs text-gray-400 mt-1">You can now see live views, like counts, follower metrics, and share events easily.</p>
             </div>
         </div>
     `;
@@ -80,7 +80,6 @@ async function renderHome(container) {
             <p class="text-sm text-gray-400">Discover what's happening around Ghana today.</p>
         </div>
 
-        <!-- City / Location Filter Pills -->
         <div class="flex space-x-2 overflow-x-auto pb-3 mb-2 scrollbar-hide">
             <button onclick="window.filterCity('All')" class="city-btn px-3 py-1 bg-yellow-500 text-gray-950 font-semibold rounded-full text-[11px] whitespace-nowrap">🇬🇭 All Ghana</button>
             <button onclick="window.filterCity('Accra')" class="city-btn px-3 py-1 bg-gray-800 text-gray-300 rounded-full text-[11px] whitespace-nowrap">📍 Accra</button>
@@ -139,12 +138,20 @@ window.renderHomeEventsList = function(eventsArray) {
 
     let html = '';
     eventsArray.forEach((ev) => {
+        const viewsCount = ev.views || 0;
+        const likesCount = ev.likes || 0;
         html += `
             <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden shadow-lg">
                 <div onclick="window.viewEvent('${ev.id}')" class="active:opacity-75 transition cursor-pointer">
                     <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" alt="${ev.title}" class="w-full h-40 object-cover">
                     <div class="p-4 pb-0">
-                        <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full font-semibold">${ev.category || 'Event'}</span>
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-2 py-0.5 rounded-full font-semibold">${ev.category || 'Event'}</span>
+                            <div class="flex space-x-3 text-[11px] text-gray-400">
+                                <span>👁️ ${viewsCount}</span>
+                                <span>❤️ ${likesCount}</span>
+                            </div>
+                        </div>
                         <h4 class="font-bold text-base mt-2">${ev.title}</h4>
                         <p class="text-xs text-gray-400 mt-1">📍 ${ev.venue}</p>
                         <p class="text-xs text-gray-400">📅 ${ev.date}</p>
@@ -162,19 +169,26 @@ window.renderHomeEventsList = function(eventsArray) {
 };
 
 // ==========================================
-// EVENT DETAILS & ORGANIZER PROFILE LINK
+// EVENT DETAILS, VIEWS, LIKES & SHARE
 // ==========================================
 window.viewEvent = async function(eventId) {
     const container = document.getElementById('app-container');
     container.innerHTML = `<p class="text-xs text-gray-500 text-center py-10">Loading event details...</p>`;
 
     try {
-        const docRef = await db.collection('events').doc(eventId).get();
-        if (!docRef.exists) return;
-        const ev = docRef.data();
+        const docRef = db.collection('events').doc(eventId);
+        const docSnap = await docRef.get();
+        if (!docSnap.exists) return;
+        const ev = docSnap.data();
+
+        // Increment view count dynamically (TikTok style tracking)
+        await docRef.update({
+            views: firebase.firestore.FieldValue.increment(1)
+        });
 
         let isSaved = false;
         let savedDocId = null;
+        let isLiked = false;
         if (currentUser) {
             const savedQuery = await db.collection('saved_events')
                 .where("userId", "==", currentUser.uid)
@@ -183,20 +197,42 @@ window.viewEvent = async function(eventId) {
                 isSaved = true;
                 savedDocId = savedQuery.docs[0].id;
             }
+
+            const likeQuery = await db.collection('event_likes')
+                .where("userId", "==", currentUser.uid)
+                .where("eventId", "==", eventId).get();
+            if (!likeQuery.empty) {
+                isLiked = true;
+            }
         }
+
+        const currentViews = (ev.views || 0) + 1;
+        const currentLikes = ev.likes || 0;
 
         container.innerHTML = `
             <div class="mb-4 flex items-center justify-between">
                 <button onclick="window.switchTab('home')" class="bg-gray-800 px-3 py-1.5 rounded-full text-white text-xs font-bold active:scale-95 transition">⬅ Back</button>
-                <button onclick="window.toggleSave('${eventId}', ${isSaved}, '${savedDocId}')" class="bg-gray-900 border border-gray-800 p-2 rounded-full text-lg active:scale-90 transition">
-                    ${isSaved ? '❤️' : '🤍'}
-                </button>
+                <div class="flex space-x-2">
+                    <button onclick="window.shareEvent('${ev.title}', '${ev.venue}')" class="bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-full text-xs font-semibold active:scale-90 transition">🔗 Share</button>
+                    <button onclick="window.toggleSave('${eventId}', ${isSaved}, '${savedDocId}')" class="bg-gray-900 border border-gray-800 p-2 rounded-full text-sm active:scale-90 transition">
+                        ${isSaved ? '❤️' : '🤍'}
+                    </button>
+                </div>
             </div>
             
             <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" class="w-full h-56 object-cover rounded-2xl shadow-lg mb-4">
             
-            <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-3 py-1 rounded-full font-semibold">${ev.category || 'Event'}</span>
-            <h2 class="text-2xl font-bold mt-3">${ev.title}</h2>
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-3 py-1 rounded-full font-semibold">${ev.category || 'Event'}</span>
+                <div class="flex space-x-3 text-xs text-gray-400 bg-gray-900 px-3 py-1 rounded-full border border-gray-800">
+                    <span>👁️ ${currentViews} Views</span>
+                    <button onclick="window.toggleLike('${eventId}', ${isLiked})" class="active:scale-125 transition flex items-center space-x-1">
+                        <span>${isLiked ? '❤️' : '🤍'}</span> <span>${currentLikes} Likes</span>
+                    </button>
+                </div>
+            </div>
+
+            <h2 class="text-2xl font-bold mt-2">${ev.title}</h2>
             
             <div onclick="window.viewOrganizer('${ev.organizerId || 'admin'}')" class="bg-gray-900 border border-gray-800 rounded-xl p-3 mt-3 flex items-center justify-between active:scale-[0.98] transition cursor-pointer">
                 <div class="flex items-center space-x-3">
@@ -249,6 +285,48 @@ window.viewEvent = async function(eventId) {
     }
 };
 
+window.toggleLike = async function(eventId, isLiked) {
+    if (!currentUser) {
+        alert("Please log in to like events.");
+        return window.switchTab('profile');
+    }
+
+    const eventRef = db.collection('events').doc(eventId);
+    const likeRef = db.collection('event_likes');
+
+    try {
+        if (isLiked) {
+            // Unlike event
+            const query = await likeRef.where("userId", "==", currentUser.uid).where("eventId", "==", eventId).get();
+            if (!query.empty) {
+                await likeRef.doc(query.docs[0].id).delete();
+                await eventRef.update({ likes: firebase.firestore.FieldValue.increment(-1) });
+            }
+        } else {
+            // Like event
+            await likeRef.add({
+                userId: currentUser.uid,
+                eventId: eventId,
+                likedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            await eventRef.update({ likes: firebase.firestore.FieldValue.increment(1) });
+        }
+        window.viewEvent(eventId);
+    } catch (e) {
+        console.error("Error toggling like:", e);
+    }
+};
+
+window.shareEvent = function(title, venue) {
+    const shareText = `🔥 Check out "${title}" happening at ${venue} on Ghana Vibes! Get your tickets now.`;
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(shareText);
+        alert("Event link copied to clipboard! Ready to paste on WhatsApp 📱");
+    } else {
+        alert(shareText);
+    }
+};
+
 window.toggleSave = async function(eventId, isCurrentlySaved, savedDocId) {
     if (!currentUser) {
         alert("Please log in to save events.");
@@ -272,7 +350,7 @@ window.toggleSave = async function(eventId, isCurrentlySaved, savedDocId) {
 };
 
 // ==========================================
-// ORGANIZER PROFILES & FOLLOW FEATURE
+// ORGANIZER PROFILES & FOLLOWER COUNTS
 // ==========================================
 window.viewOrganizer = async function(organizerId) {
     const container = document.getElementById('app-container');
@@ -290,6 +368,10 @@ window.viewOrganizer = async function(organizerId) {
                 followDocId = followQuery.docs[0].id;
             }
         }
+
+        // Count total followers for this organizer
+        const followersSnapshot = await db.collection('organizer_follows').where("organizerId", "==", organizerId).get();
+        const followersCount = followersSnapshot.size;
 
         const eventsSnapshot = await db.collection('events').where("organizerId", "==", organizerId).get();
         let organizerEventsHtml = '';
@@ -320,10 +402,15 @@ window.viewOrganizer = async function(organizerId) {
             <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center mb-6 shadow-xl">
                 <div class="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-2xl mx-auto mb-3">🎤</div>
                 <h2 class="text-xl font-bold">Verified Event Creator</h2>
-                <p class="text-xs text-gray-400 mt-1">Hosting top-tier entertainment & cultural experiences across Ghana.</p>
+                <p class="text-xs text-gray-400 mt-1 mb-3">Hosting top-tier entertainment & cultural experiences across Ghana.</p>
                 
+                <!-- Follower Metric Display (TikTok Style) -->
+                <div class="inline-block bg-gray-950 border border-gray-800 px-4 py-1.5 rounded-full text-xs font-semibold text-yellow-400 mb-4">
+                    👥 ${followersCount} Followers
+                </div>
+
                 <button onclick="window.toggleFollow('${organizerId}', ${isFollowing}, '${followDocId}')" 
-                    class="mt-4 w-full py-2.5 rounded-xl font-bold text-xs transition ${isFollowing ? 'bg-gray-800 text-yellow-500 border border-yellow-500/40' : 'bg-yellow-500 text-gray-950'}">
+                    class="w-full py-2.5 rounded-xl font-bold text-xs transition ${isFollowing ? 'bg-gray-800 text-yellow-500 border border-yellow-500/40' : 'bg-yellow-500 text-gray-950'}">
                     ${isFollowing ? 'Following ✓' : '+ Follow Organizer'}
                 </button>
             </div>
@@ -502,6 +589,8 @@ window.publishEvent = async function() {
             price: price || "Free",
             organizerId: currentUser.uid,
             organizerName: currentUser.email.split('@')[0],
+            views: 0,
+            likes: 0,
             image: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500",
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
