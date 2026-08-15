@@ -7,7 +7,15 @@ import {
     signOut, 
     onAuthStateChanged 
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, collection, getDocs, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { 
+    getFirestore, 
+    collection, 
+    getDocs, 
+    addDoc, 
+    query, 
+    where, 
+    serverTimestamp 
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // Your Firebase configuration
 const firebaseConfig = {
@@ -29,7 +37,6 @@ let currentUser = null;
 
 onAuthStateChanged(auth, (user) => {
     currentUser = user;
-    // Refresh profile view if user is currently looking at it
     const activeTab = document.getElementById('app-container');
     if (activeTab && window.currentTabName === 'profile') {
         renderProfile(activeTab);
@@ -55,7 +62,7 @@ window.switchTab = function(tabName) {
     }
 }
 
-// Render Home View & Fetch Events from Firestore
+// Render Home View & Fetch Events
 async function renderHome(container) {
     container.innerHTML = `
         <div class="mb-6">
@@ -79,13 +86,14 @@ async function renderHome(container) {
         const eventsListEl = document.getElementById('events-list');
         
         if (querySnapshot.empty) {
-            eventsListEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-6">No events found in database yet. Tap Create to add one!</p>`;
+            eventsListEl.innerHTML = `<p class="text-xs text-gray-500 text-center py-6">No events found in database yet.</p>`;
             return;
         }
 
         let html = '';
         querySnapshot.forEach((docSnap) => {
             const ev = docSnap.data();
+            const eventId = docSnap.id;
             html += `
                 <div class="bg-gray-900 border border-gray-800 rounded-2xl overflow-hidden shadow-lg">
                     <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" alt="${ev.title}" class="w-full h-40 object-cover">
@@ -96,7 +104,7 @@ async function renderHome(container) {
                         <p class="text-xs text-gray-400">📅 ${ev.date}</p>
                         <div class="mt-4 flex justify-between items-center">
                             <span class="font-bold text-yellow-400">${ev.price}</span>
-                            <button class="bg-yellow-500 text-gray-950 px-4 py-1.5 rounded-xl font-bold text-xs">Get Ticket</button>
+                            <button onclick="window.bookTicket('${eventId}', '${ev.title.replace(/'/g, "\\'")}', '${ev.venue}', '${ev.date}', '${ev.price}')" class="bg-yellow-500 text-gray-950 px-4 py-1.5 rounded-xl font-bold text-xs">Get Ticket</button>
                         </div>
                     </div>
                 </div>
@@ -108,6 +116,33 @@ async function renderHome(container) {
         document.getElementById('events-list').innerHTML = `<p class="text-xs text-red-500 text-center py-6">Failed to load events.</p>`;
     }
 }
+
+// Book Ticket Function
+window.bookTicket = async function(eventId, title, venue, date, price) {
+    if (!currentUser) {
+        alert("Please sign in first to book a ticket.");
+        window.switchTab('profile');
+        return;
+    }
+
+    try {
+        await addDoc(collection(db, 'tickets'), {
+            userId: currentUser.uid,
+            eventId: eventId,
+            title: title,
+            venue: venue,
+            date: date,
+            price: price,
+            ticketCode: 'GV-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
+            purchasedAt: serverTimestamp()
+        });
+        alert("Ticket booked successfully! Check 'My Tickets'. 🎉");
+        window.switchTab('tickets');
+    } catch (e) {
+        console.error("Error booking ticket: ", e);
+        alert("Failed to book ticket.");
+    }
+};
 
 // Render Search View
 function renderSearch(container) {
@@ -145,7 +180,6 @@ function renderCreateEvent(container) {
     document.getElementById('publish-btn').addEventListener('click', publishEvent);
 }
 
-// Save Event to Firestore
 async function publishEvent() {
     const title = document.getElementById('event-title').value;
     const venue = document.getElementById('event-venue').value;
@@ -176,20 +210,77 @@ async function publishEvent() {
     }
 }
 
-// Render Tickets View
-function renderMyTickets(container) {
+// Render Tickets View with QR Code Pass
+async function renderMyTickets(container) {
+    if (!currentUser) {
+        container.innerHTML = `
+            <h2 class="text-xl font-bold mb-4">🎫 My Tickets</h2>
+            <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center">
+                <p class="text-sm text-gray-300 mb-4">Please log in to view your tickets.</p>
+                <button onclick="window.switchTab('profile')" class="bg-yellow-500 text-gray-950 font-bold px-6 py-2.5 rounded-xl text-xs">Go to Login</button>
+            </div>
+        `;
+        return;
+    }
+
     container.innerHTML = `
         <h2 class="text-xl font-bold mb-4">🎫 My Tickets</h2>
-        <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl text-center py-10">
-            <p class="text-gray-400 text-sm">No tickets purchased yet.</p>
+        <div id="tickets-list" class="space-y-4">
+            <p class="text-xs text-gray-500 text-center py-6">Loading your tickets...</p>
         </div>
     `;
+
+    try {
+        const q = query(collection(db, 'tickets'), where("userId", "==", currentUser.uid));
+        const querySnapshot = await getDocs(q);
+        const ticketsListEl = document.getElementById('tickets-list');
+
+        if (querySnapshot.empty) {
+            ticketsListEl.innerHTML = `
+                <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center py-10">
+                    <p class="text-gray-400 text-sm">No tickets purchased yet. Get one from the Home feed!</p>
+                </div>`;
+            return;
+        }
+
+        let html = '';
+        querySnapshot.forEach((docSnap) => {
+            const t = docSnap.data();
+            html += `
+                <div class="bg-gradient-to-br from-gray-900 to-gray-900 border border-yellow-500/30 rounded-2xl p-4 shadow-xl relative overflow-hidden">
+                    <div class="absolute top-0 right-0 bg-yellow-500 text-gray-950 font-bold text-[10px] px-3 py-1 rounded-bl-xl">VALID TICKET</div>
+                    <span class="text-[10px] uppercase tracking-wider text-yellow-500 font-semibold">Ghana Vibes Pass</span>
+                    <h4 class="font-bold text-lg mt-1">${t.title}</h4>
+                    <p class="text-xs text-gray-300 mt-1">📍 ${t.venue}</p>
+                    <p class="text-xs text-gray-400">📅 ${t.date}</p>
+                    
+                    <div class="mt-4 pt-4 border-t border-gray-800 flex justify-between items-center">
+                        <div>
+                            <span class="text-[10px] text-gray-500 block">TICKET CODE</span>
+                            <span class="font-mono font-bold text-sm text-yellow-400">${t.ticketCode}</span>
+                        </div>
+                        <div class="bg-white p-2 rounded-xl">
+                            <!-- Mock QR Code Graphic -->
+                            <div class="w-12 h-12 bg-gray-950 grid grid-cols-3 gap-0.5 p-1">
+                                <div class="bg-white"></div><div class="bg-gray-950"></div><div class="bg-white"></div>
+                                <div class="bg-gray-950"></div><div class="bg-white"></div><div class="bg-gray-950"></div>
+                                <div class="bg-white"></div><div class="bg-gray-950"></div><div class="bg-white"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        ticketsListEl.innerHTML = html;
+    } catch (error) {
+        console.error("Error loading tickets:", error);
+        document.getElementById('tickets-list').innerHTML = `<p class="text-xs text-red-500 text-center py-6">Failed to load tickets.</p>`;
+    }
 }
 
 // Render Profile & Auth View
 function renderProfile(container) {
     if (currentUser) {
-        // Logged In View
         container.innerHTML = `
             <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
             <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl flex items-center space-x-4 mb-4">
@@ -206,7 +297,6 @@ function renderProfile(container) {
             alert("Logged out successfully.");
         });
     } else {
-        // Logged Out / Auth View
         container.innerHTML = `
             <h2 class="text-xl font-bold mb-4">🔐 Account Access</h2>
             <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl space-y-3">
