@@ -1,6 +1,12 @@
 // Import Firebase SDKs from CDN
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { 
+    getAuth, 
+    signInWithEmailAndPassword, 
+    createUserWithEmailAndPassword, 
+    signOut, 
+    onAuthStateChanged 
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getFirestore, collection, getDocs, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // Your Firebase configuration
@@ -18,8 +24,22 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Switch Tabs Logic (Attached to window so HTML button onclick handlers can see it)
+// Track current logged-in user globally
+let currentUser = null;
+
+onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    // Refresh profile view if user is currently looking at it
+    const activeTab = document.getElementById('app-container');
+    if (activeTab && window.currentTabName === 'profile') {
+        renderProfile(activeTab);
+    }
+});
+
+// Switch Tabs Logic
+window.currentTabName = 'home';
 window.switchTab = function(tabName) {
+    window.currentTabName = tabName;
     const container = document.getElementById('app-container');
     
     if (tabName === 'home') {
@@ -85,7 +105,7 @@ async function renderHome(container) {
         eventsListEl.innerHTML = html;
     } catch (error) {
         console.error("Error loading events: ", error);
-        document.getElementById('events-list').innerHTML = `<p class="text-xs text-red-500 text-center py-6">Failed to load events. Check your connection or Firestore rules.</p>`;
+        document.getElementById('events-list').innerHTML = `<p class="text-xs text-red-500 text-center py-6">Failed to load events.</p>`;
     }
 }
 
@@ -100,6 +120,17 @@ function renderSearch(container) {
 
 // Render Create Event View
 function renderCreateEvent(container) {
+    if (!currentUser) {
+        container.innerHTML = `
+            <h2 class="text-xl font-bold mb-4">➕ Create Event</h2>
+            <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center">
+                <p class="text-sm text-gray-300 mb-4">You must be logged in to create and publish events.</p>
+                <button onclick="window.switchTab('profile')" class="bg-yellow-500 text-gray-950 font-bold px-6 py-2.5 rounded-xl text-xs">Go to Login</button>
+            </div>
+        `;
+        return;
+    }
+
     container.innerHTML = `
         <h2 class="text-xl font-bold mb-4">➕ Create Event</h2>
         <div class="space-y-3">
@@ -114,7 +145,7 @@ function renderCreateEvent(container) {
     document.getElementById('publish-btn').addEventListener('click', publishEvent);
 }
 
-// Save Event directly to Firestore
+// Save Event to Firestore
 async function publishEvent() {
     const title = document.getElementById('event-title').value;
     const venue = document.getElementById('event-venue').value;
@@ -133,14 +164,15 @@ async function publishEvent() {
             date: date || "Upcoming",
             price: price || "Free",
             category: "Music",
+            organizerId: currentUser.uid,
             image: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500",
             createdAt: serverTimestamp()
         });
-        alert("Event published successfully to Firebase! 🎉");
+        alert("Event published successfully! 🎉");
         window.switchTab('home');
     } catch (e) {
         console.error("Error adding document: ", e);
-        alert("Error publishing event. Check your Firestore security rules.");
+        alert("Error publishing event.");
     }
 }
 
@@ -154,18 +186,63 @@ function renderMyTickets(container) {
     `;
 }
 
-// Render Profile View
+// Render Profile & Auth View
 function renderProfile(container) {
-    container.innerHTML = `
-        <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
-        <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl flex items-center space-x-4 mb-4">
-            <div class="w-12 h-12 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-xl">🇬🇭</div>
-            <div>
-                <h4 class="font-bold">Ghana Vibes User</h4>
-                <p class="text-xs text-gray-400">Accra, Ghana</p>
+    if (currentUser) {
+        // Logged In View
+        container.innerHTML = `
+            <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
+            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl flex items-center space-x-4 mb-4">
+                <div class="w-12 h-12 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-xl">🇬🇭</div>
+                <div class="overflow-hidden">
+                    <h4 class="font-bold truncate">${currentUser.email}</h4>
+                    <p class="text-xs text-gray-400">Verified Ghana Vibes Member</p>
+                </div>
             </div>
-        </div>
-    `;
+            <button id="logout-btn" class="w-full bg-red-600/20 border border-red-600/40 text-red-400 font-bold py-3 rounded-xl text-sm">Log Out</button>
+        `;
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            await signOut(auth);
+            alert("Logged out successfully.");
+        });
+    } else {
+        // Logged Out / Auth View
+        container.innerHTML = `
+            <h2 class="text-xl font-bold mb-4">🔐 Account Access</h2>
+            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl space-y-3">
+                <p class="text-xs text-gray-400 mb-2">Sign in or create an account to post events and buy tickets.</p>
+                <input type="email" id="auth-email" placeholder="Email address" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
+                <input type="password" id="auth-password" placeholder="Password" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
+                
+                <div class="grid grid-cols-2 gap-2 pt-2">
+                    <button id="login-btn" class="bg-yellow-500 text-gray-950 font-bold py-2.5 rounded-xl text-xs">Sign In</button>
+                    <button id="signup-btn" class="bg-gray-800 text-yellow-500 border border-yellow-500/30 font-bold py-2.5 rounded-xl text-xs">Sign Up</button>
+                </div>
+            </div>
+        `;
+
+        document.getElementById('login-btn').addEventListener('click', async () => {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                alert("Welcome back!");
+            } catch (error) {
+                alert("Login failed: " + error.message);
+            }
+        });
+
+        document.getElementById('signup-btn').addEventListener('click', async () => {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            try {
+                await createUserWithEmailAndPassword(auth, email, password);
+                alert("Account created successfully!");
+            } catch (error) {
+                alert("Sign up failed: " + error.message);
+            }
+        });
+    }
 }
 
 // Run initial home render on startup
