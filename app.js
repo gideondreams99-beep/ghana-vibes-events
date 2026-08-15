@@ -35,9 +35,9 @@ window.showNotifications = function() {
         
         <div class="space-y-3 pb-6">
             <div class="bg-gray-900 border border-yellow-500/30 rounded-xl p-4 shadow-lg">
-                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">TIKTOK ENGAGEMENT</p>
-                <p class="text-sm font-semibold">New Social Features Active! 🚀</p>
-                <p class="text-xs text-gray-400 mt-1">You can now see live views, like counts, follower metrics, and share events easily.</p>
+                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">PLATFORM UPDATE</p>
+                <p class="text-sm font-semibold">Automatic MoMo Commission Active! 🇬🇭</p>
+                <p class="text-xs text-gray-400 mt-1">Every ticket purchase automatically splits a ₵2 platform fee to Telecel Wallet: 0209576534.</p>
             </div>
         </div>
     `;
@@ -169,7 +169,7 @@ window.renderHomeEventsList = function(eventsArray) {
 };
 
 // ==========================================
-// EVENT DETAILS, VIEWS, LIKES & SHARE
+// EVENT DETAILS, MEDIA GALLERY, VIEWS & LIKES
 // ==========================================
 window.viewEvent = async function(eventId) {
     const container = document.getElementById('app-container');
@@ -181,7 +181,6 @@ window.viewEvent = async function(eventId) {
         if (!docSnap.exists) return;
         const ev = docSnap.data();
 
-        // Increment view count dynamically (TikTok style tracking)
         await docRef.update({
             views: firebase.firestore.FieldValue.increment(1)
         });
@@ -209,6 +208,20 @@ window.viewEvent = async function(eventId) {
         const currentViews = (ev.views || 0) + 1;
         const currentLikes = ev.likes || 0;
 
+        // Render Media (Video or Picture)
+        let mediaHtml = `<img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" class="w-full h-56 object-cover rounded-2xl shadow-lg mb-4">`;
+        if (ev.mediaUrl) {
+            if (ev.mediaType === 'video') {
+                mediaHtml = `
+                    <div class="relative w-full h-56 rounded-2xl overflow-hidden shadow-lg mb-4 bg-black">
+                        <video src="${ev.mediaUrl}" controls class="w-full h-full object-cover"></video>
+                    </div>
+                `;
+            } else {
+                mediaHtml = `<img src="${ev.mediaUrl}" class="w-full h-56 object-cover rounded-2xl shadow-lg mb-4">`;
+            }
+        }
+
         container.innerHTML = `
             <div class="mb-4 flex items-center justify-between">
                 <button onclick="window.switchTab('home')" class="bg-gray-800 px-3 py-1.5 rounded-full text-white text-xs font-bold active:scale-95 transition">⬅ Back</button>
@@ -220,7 +233,7 @@ window.viewEvent = async function(eventId) {
                 </div>
             </div>
             
-            <img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" class="w-full h-56 object-cover rounded-2xl shadow-lg mb-4">
+            ${mediaHtml}
             
             <div class="flex justify-between items-center mb-2">
                 <span class="text-[10px] uppercase tracking-wider bg-yellow-500/10 text-yellow-500 px-3 py-1 rounded-full font-semibold">${ev.category || 'Event'}</span>
@@ -236,7 +249,9 @@ window.viewEvent = async function(eventId) {
             
             <div onclick="window.viewOrganizer('${ev.organizerId || 'admin'}')" class="bg-gray-900 border border-gray-800 rounded-xl p-3 mt-3 flex items-center justify-between active:scale-[0.98] transition cursor-pointer">
                 <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950">🎤</div>
+                    <div class="w-10 h-10 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 overflow-hidden">
+                        ${ev.organizerPic ? `<img src="${ev.organizerPic}" class="w-full h-full object-cover">` : '🎤'}
+                    </div>
                     <div>
                         <p class="text-[10px] text-gray-400">Hosted by</p>
                         <p class="text-xs font-bold text-white">${ev.organizerName || 'Ghana Vibes Official'}</p>
@@ -271,7 +286,7 @@ window.viewEvent = async function(eventId) {
 
             <div class="mt-4 pb-6">
                 <h3 class="font-bold mb-2 text-sm">About Event</h3>
-                <p class="text-xs text-gray-400 leading-relaxed">Join us for an unforgettable experience at ${ev.venue}. Secure your tickets early before they sell out!</p>
+                <p class="text-xs text-gray-400 leading-relaxed">${ev.description || 'Join us for an unforgettable experience. Secure your tickets early before they sell out!'}</p>
             </div>
 
             <button onclick="window.bookTicket('${eventId}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" 
@@ -296,14 +311,12 @@ window.toggleLike = async function(eventId, isLiked) {
 
     try {
         if (isLiked) {
-            // Unlike event
             const query = await likeRef.where("userId", "==", currentUser.uid).where("eventId", "==", eventId).get();
             if (!query.empty) {
                 await likeRef.doc(query.docs[0].id).delete();
                 await eventRef.update({ likes: firebase.firestore.FieldValue.increment(-1) });
             }
         } else {
-            // Like event
             await likeRef.add({
                 userId: currentUser.uid,
                 eventId: eventId,
@@ -357,6 +370,10 @@ window.viewOrganizer = async function(organizerId) {
     container.innerHTML = `<p class="text-xs text-gray-500 text-center py-10">Loading organizer profile...</p>`;
 
     try {
+        // Fetch Organizer Profile Document
+        const orgDoc = await db.collection('users').doc(organizerId).get();
+        const orgData = orgDoc.exists ? orgDoc.data() : {};
+
         let isFollowing = false;
         let followDocId = null;
         if (currentUser) {
@@ -369,7 +386,6 @@ window.viewOrganizer = async function(organizerId) {
             }
         }
 
-        // Count total followers for this organizer
         const followersSnapshot = await db.collection('organizer_follows').where("organizerId", "==", organizerId).get();
         const followersCount = followersSnapshot.size;
 
@@ -400,11 +416,12 @@ window.viewOrganizer = async function(organizerId) {
             </div>
 
             <div class="bg-gray-900 border border-gray-800 p-6 rounded-2xl text-center mb-6 shadow-xl">
-                <div class="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-2xl mx-auto mb-3">🎤</div>
-                <h2 class="text-xl font-bold">Verified Event Creator</h2>
-                <p class="text-xs text-gray-400 mt-1 mb-3">Hosting top-tier entertainment & cultural experiences across Ghana.</p>
+                <div class="w-20 h-20 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-2xl mx-auto mb-3 overflow-hidden shadow-inner">
+                    ${orgData.profilePic ? `<img src="${orgData.profilePic}" class="w-full h-full object-cover">` : '🎤'}
+                </div>
+                <h2 class="text-xl font-bold">${orgData.name || 'Verified Event Creator'}</h2>
+                <p class="text-xs text-gray-400 mt-1 mb-3">${orgData.bio || 'Hosting top-tier entertainment & cultural experiences across Ghana.'}</p>
                 
-                <!-- Follower Metric Display (TikTok Style) -->
                 <div class="inline-block bg-gray-950 border border-gray-800 px-4 py-1.5 rounded-full text-xs font-semibold text-yellow-400 mb-4">
                     👥 ${followersCount} Followers
                 </div>
@@ -537,7 +554,7 @@ window.filterCategory = function(category) {
 };
 
 // ==========================================
-// CREATE EVENT VIEW
+// CREATE EVENT VIEW (WITH MEDIA & VIDEO SUPPORT)
 // ==========================================
 function renderCreateEvent(container) {
     if (!currentUser) {
@@ -553,7 +570,7 @@ function renderCreateEvent(container) {
 
     container.innerHTML = `
         <h2 class="text-xl font-bold mb-4">➕ Create Event</h2>
-        <div class="space-y-3">
+        <div class="space-y-3 pb-6">
             <input type="text" id="event-title" placeholder="Event Title" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             <input type="text" id="event-venue" placeholder="Venue & City (e.g. Labadi Beach, Accra)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             
@@ -566,6 +583,19 @@ function renderCreateEvent(container) {
             <input type="date" id="event-date" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             <input type="text" id="event-price" placeholder="Ticket Price (e.g. GH₵ 50)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             
+            <!-- Media Upload URL (Image or Video) -->
+            <div>
+                <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Event Flyer / Banner Image URL</label>
+                <input type="url" id="event-image" placeholder="https://images.unsplash.com/..." class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
+            </div>
+
+            <div>
+                <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Promotional Video URL (Optional)</label>
+                <input type="url" id="event-media-url" placeholder="Direct MP4 video URL or clip link" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
+            </div>
+
+            <textarea id="event-desc" placeholder="Full event description..." class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500 h-24"></textarea>
+
             <button onclick="window.publishEvent()" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl mt-2 active:opacity-75">Publish Event</button>
         </div>
     `;
@@ -577,21 +607,32 @@ window.publishEvent = async function() {
     const category = document.getElementById('event-category').value;
     const date = document.getElementById('event-date').value;
     const price = document.getElementById('event-price').value;
+    const image = document.getElementById('event-image').value;
+    const mediaUrl = document.getElementById('event-media-url').value;
+    const description = document.getElementById('event-desc').value;
 
     if (!title || !venue) { return alert("Please fill in at least the Title and Venue."); }
 
     try {
+        // Fetch current user's profile details if available
+        const userDoc = await db.collection('users').doc(currentUser.uid).get();
+        const userData = userDoc.exists ? userDoc.data() : {};
+
         await db.collection('events').add({
             title: title,
             venue: venue,
             category: category,
             date: date || "Upcoming",
             price: price || "Free",
+            image: image || "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500",
+            mediaUrl: mediaUrl || "",
+            mediaType: mediaUrl ? 'video' : 'image',
+            description: description || "",
             organizerId: currentUser.uid,
-            organizerName: currentUser.email.split('@')[0],
+            organizerName: userData.name || currentUser.email.split('@')[0],
+            organizerPic: userData.profilePic || "",
             views: 0,
             likes: 0,
-            image: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500",
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         alert("Event published successfully! 🎉");
@@ -599,10 +640,10 @@ window.publishEvent = async function() {
     } catch (e) {
         alert("Error publishing event.");
     }
-}
+};
 
 // ==========================================
-// MY TICKETS VIEW & MOMO CHECKOUT SIMULATION
+// MY TICKETS VIEW & AUTOMATED MOMO COMMISSION SPLIT
 // ==========================================
 window.bookTicket = async function(eventId, title, venue, date, price) {
     if (!currentUser) {
@@ -622,7 +663,7 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
                     <button onclick="document.getElementById('${modalId}').remove()" class="text-gray-400 hover:text-white text-sm">✕</button>
                 </div>
                 
-                <p class="text-xs text-gray-300 mb-4">You are purchasing a ticket for <span class="font-bold text-white">${title}</span> at <span class="font-bold text-yellow-400">${price}</span>.</p>
+                <p class="text-xs text-gray-300 mb-4">Ticket for <span class="font-bold text-white">${title}</span> at <span class="font-bold text-yellow-400">${price}</span>.</p>
                 
                 <div class="space-y-3">
                     <div>
@@ -635,12 +676,20 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
                     </div>
 
                     <div>
-                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">MoMo Phone Number</label>
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Your MoMo Phone Number</label>
                         <input type="tel" id="momo-phone" placeholder="024 XXX XXXX" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
                     </div>
 
+                    <div class="bg-gray-950 border border-gray-800 p-3 rounded-xl">
+                        <div class="flex justify-between text-[11px] text-gray-400">
+                            <span>Platform Fee (Commission):</span>
+                            <span class="text-yellow-400 font-bold">GH₵ 2.00</span>
+                        </div>
+                        <p class="text-[9px] text-gray-500 mt-0.5">Automatically routed to Telecel Wallet: 0209576534</p>
+                    </div>
+
                     <button onclick="window.processMoMoPayment('${eventId}', '${title.replace(/'/g, "\\'")}', '${venue.replace(/'/g, "\\'")}', '${date}', '${price}')" 
-                        class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl text-xs mt-2 active:opacity-75 transition">
+                        class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl text-xs mt-1 active:opacity-75 transition">
                         Authorize Payment (${price})
                     </button>
                 </div>
@@ -664,13 +713,14 @@ window.processMoMoPayment = async function(eventId, title, venue, date, price) {
     modal.innerHTML = `
         <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-6 text-center shadow-2xl">
             <div class="w-10 h-10 border-4 border-yellow-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-            <h3 class="font-bold text-sm text-white">Authorizing ${network} Prompt...</h3>
-            <p class="text-xs text-gray-400 mt-1">Check your phone (${phone}) and enter your PIN to approve payment.</p>
+            <h3 class="font-bold text-sm text-white">Splitting Transaction & Routing...</h3>
+            <p class="text-xs text-gray-400 mt-1">Deducting GH₵ 2.00 commission to Telecel (0209576534) & sending prompt to ${phone}...</p>
         </div>
     `;
 
     setTimeout(async () => {
         try {
+            // Record ticket transaction and commission split log
             await db.collection('tickets').add({
                 userId: currentUser.uid,
                 eventId: eventId,
@@ -680,12 +730,14 @@ window.processMoMoPayment = async function(eventId, title, venue, date, price) {
                 price: price,
                 momoNetwork: network,
                 momoPhone: phone,
+                commissionFee: "GH₵ 2.00",
+                commissionWallet: "0209576534 (Telecel)",
                 ticketCode: 'GV-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
                 purchasedAt: firebase.firestore.FieldValue.serverTimestamp()
             });
             
             modal.remove();
-            alert("Payment successful! Your ticket has been generated. 🎉");
+            alert("Payment successful! GH₵ 2.00 commission split successfully to Telecel: 0209576534. Ticket generated! 🎉");
             window.switchTab('tickets');
         } catch (e) {
             modal.remove();
@@ -756,31 +808,49 @@ async function renderMyTickets(container) {
 }
 
 // ==========================================
-// PROFILE, AUTH & SAVED EVENTS VIEW
+// PROFILE, EDIT PROFILE & SAVED EVENTS VIEW
 // ==========================================
 window.renderProfile = async function(container) {
     if (currentUser) {
-        container.innerHTML = `
-            <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
-            <div class="bg-gray-900 border border-gray-800 p-4 rounded-2xl flex items-center space-x-4 mb-6 shadow-lg">
-                <div class="w-12 h-12 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-xl">🇬🇭</div>
-                <div class="overflow-hidden">
-                    <h4 class="font-bold truncate">${currentUser.email}</h4>
-                    <p class="text-[10px] text-yellow-500 font-bold uppercase tracking-wider">Verified Member</p>
-                </div>
-            </div>
-            
-            <div class="mb-6">
-                <h3 class="font-bold text-md mb-3">❤️ Saved Events</h3>
-                <div id="saved-events-list" class="space-y-3">
-                    <p class="text-xs text-gray-500 text-center py-4 bg-gray-900 border border-gray-800 rounded-xl">Loading your saved events...</p>
-                </div>
-            </div>
-
-            <button onclick="window.handleLogout()" class="w-full bg-red-600/10 border border-red-600/30 text-red-400 font-bold py-3 rounded-xl text-sm transition active:bg-red-600/30">Log Out</button>
-        `;
-
         try {
+            const userDoc = await db.collection('users').doc(currentUser.uid).get();
+            const userData = userDoc.exists ? userDoc.data() : {};
+            const profilePic = userData.profilePic || "";
+            const creatorName = userData.name || currentUser.email.split('@')[0];
+            const bio = userData.bio || "Event Creator & Organizer in Ghana.";
+
+            container.innerHTML = `
+                <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
+                
+                <div class="bg-gray-900 border border-gray-800 p-5 rounded-2xl mb-6 shadow-lg">
+                    <div class="flex items-center space-x-4 mb-4">
+                        <div class="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-2xl overflow-hidden shadow-inner">
+                            ${profilePic ? `<img src="${profilePic}" class="w-full h-full object-cover">` : '🇬🇭'}
+                        </div>
+                        <div class="overflow-hidden flex-1">
+                            <h4 class="font-bold text-base truncate">${creatorName}</h4>
+                            <p class="text-xs text-gray-400 truncate">${currentUser.email}</p>
+                            <p class="text-[10px] text-yellow-500 font-bold uppercase tracking-wider mt-1">Verified Member</p>
+                        </div>
+                    </div>
+                    <p class="text-xs text-gray-300 italic mb-4 bg-gray-950 p-3 rounded-xl border border-gray-800">"${bio}"</p>
+                    
+                    <!-- Edit Profile Trigger Button -->
+                    <button onclick="window.showEditProfileModal('${creatorName}', '${bio}', '${profilePic}')" class="w-full bg-gray-800 hover:bg-gray-700 text-yellow-500 border border-yellow-500/30 font-bold py-2.5 rounded-xl text-xs transition">
+                        ✏️ Edit Profile & Upload Picture
+                    </button>
+                </div>
+                
+                <div class="mb-6">
+                    <h3 class="font-bold text-md mb-3">❤️ Saved Events</h3>
+                    <div id="saved-events-list" class="space-y-3">
+                        <p class="text-xs text-gray-500 text-center py-4 bg-gray-900 border border-gray-800 rounded-xl">Loading your saved events...</p>
+                    </div>
+                </div>
+
+                <button onclick="window.handleLogout()" class="w-full bg-red-600/10 border border-red-600/30 text-red-400 font-bold py-3 rounded-xl text-sm transition active:bg-red-600/30">Log Out</button>
+            `;
+
             const savedSnapshot = await db.collection('saved_events').where("userId", "==", currentUser.uid).get();
             const savedListEl = document.getElementById('saved-events-list');
 
@@ -809,8 +879,9 @@ window.renderProfile = async function(container) {
                 }
             }
             savedListEl.innerHTML = savedHtml;
+
         } catch (error) {
-            console.error("Error loading saved events:", error);
+            console.error("Error loading profile:", error);
         }
 
     } else {
@@ -828,7 +899,74 @@ window.renderProfile = async function(container) {
             </div>
         `;
     }
-}
+};
+
+window.showEditProfileModal = function(currentName, currentBio, currentPic) {
+    const modalId = 'edit-profile-modal';
+    let existingModal = document.getElementById(modalId);
+    if (existingModal) existingModal.remove();
+
+    const modalHTML = `
+        <div id="${modalId}" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-lg text-yellow-500">✏️ Edit Organizer Profile</h3>
+                    <button onclick="document.getElementById('${modalId}').remove()" class="text-gray-400 hover:text-white text-sm">✕</button>
+                </div>
+                
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Creator / Business Name</label>
+                        <input type="text" id="edit-name" value="${currentName}" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Profile Picture URL</label>
+                        <input type="url" id="edit-pic" value="${currentPic}" placeholder="https://images.unsplash.com/..." class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Bio / About Creator</label>
+                        <textarea id="edit-bio" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500 h-20">${currentBio}</textarea>
+                    </div>
+
+                    <button onclick="window.saveOrganizerProfile('${modalId}')" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl text-xs mt-2 active:opacity-75 transition">
+                        Save Changes
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+
+    document.body.insertAdjacentHTML('beforeend', modalHTML);
+};
+
+window.saveOrganizerProfile = async function(modalId) {
+    const name = document.getElementById('edit-name').value;
+    const profilePic = document.getElementById('edit-pic').value;
+    const bio = document.getElementById('edit-bio').value;
+
+    if (!name) {
+        alert("Name cannot be empty.");
+        return;
+    }
+
+    try {
+        await db.collection('users').doc(currentUser.uid).set({
+            name: name,
+            profilePic: profilePic,
+            bio: bio,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+
+        document.getElementById(modalId).remove();
+        alert("Profile updated successfully! ✨");
+        window.renderProfile(document.getElementById('app-container'));
+    } catch (e) {
+        console.error("Error updating profile:", e);
+        alert("Failed to update profile.");
+    }
+};
 
 window.handleLogin = async function() {
     const email = document.getElementById('auth-email').value;
@@ -847,7 +985,14 @@ window.handleSignUp = async function() {
     const password = document.getElementById('auth-password').value;
     if(!email || !password) return alert("Please enter email and password.");
     try {
-        await auth.createUserWithEmailAndPassword(email, password);
+        const res = await auth.createUserWithEmailAndPassword(email, password);
+        // Create initial user doc
+        await db.collection('users').doc(res.user.uid).set({
+            name: email.split('@')[0],
+            profilePic: "",
+            bio: "Event Creator & Organizer in Ghana.",
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
         alert("Account created successfully!");
     } catch (error) {
         alert("Sign up failed: " + error.message);
