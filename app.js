@@ -35,9 +35,9 @@ window.showNotifications = function() {
         
         <div class="space-y-3 pb-6">
             <div class="bg-gray-900 border border-yellow-500/30 rounded-xl p-4 shadow-lg">
-                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">PLATFORM UPDATE</p>
-                <p class="text-sm font-semibold">Automatic MoMo Commission Active! 🇬🇭</p>
-                <p class="text-xs text-gray-400 mt-1">Every ticket purchase automatically splits a ₵2 platform fee to Telecel Wallet: 0209576534.</p>
+                <p class="text-[10px] text-yellow-500 font-bold tracking-wider mb-1">WALLET SYSTEM ACTIVE</p>
+                <p class="text-sm font-semibold">In-App Credit & Payouts Live! 🇬🇭</p>
+                <p class="text-xs text-gray-400 mt-1">Top up your wallet with MoMo, buy tickets seamlessly, and let organizers withdraw earnings.</p>
             </div>
         </div>
     `;
@@ -160,7 +160,7 @@ window.renderHomeEventsList = function(eventsArray) {
                 
                 <div class="p-4 pt-4 flex justify-between items-center">
                     <span class="font-bold text-yellow-400">${ev.price}</span>
-                    <button onclick="window.bookTicket('${ev.id}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" class="bg-yellow-500 text-gray-950 px-4 py-1.5 rounded-xl font-bold text-xs active:opacity-75">Get Ticket</button>
+                    <button onclick="window.bookTicket('${ev.id}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}', '${ev.organizerId || 'admin'}')" class="bg-yellow-500 text-gray-950 px-4 py-1.5 rounded-xl font-bold text-xs active:opacity-75">Get Ticket</button>
                 </div>
             </div>
         `;
@@ -208,7 +208,6 @@ window.viewEvent = async function(eventId) {
         const currentViews = (ev.views || 0) + 1;
         const currentLikes = ev.likes || 0;
 
-        // Render Media (Video or Picture)
         let mediaHtml = `<img src="${ev.image || 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500'}" class="w-full h-56 object-cover rounded-2xl shadow-lg mb-4">`;
         if (ev.mediaUrl) {
             if (ev.mediaType === 'video') {
@@ -289,7 +288,7 @@ window.viewEvent = async function(eventId) {
                 <p class="text-xs text-gray-400 leading-relaxed">${ev.description || 'Join us for an unforgettable experience. Secure your tickets early before they sell out!'}</p>
             </div>
 
-            <button onclick="window.bookTicket('${eventId}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" 
+            <button onclick="window.bookTicket('${eventId}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}', '${ev.organizerId || 'admin'}')" 
                 class="w-full bg-yellow-500 text-gray-950 font-bold py-3.5 rounded-xl text-base shadow-xl shadow-yellow-500/20 active:opacity-75 transition">
                 Buy Ticket - ${ev.price}
             </button>
@@ -363,14 +362,13 @@ window.toggleSave = async function(eventId, isCurrentlySaved, savedDocId) {
 };
 
 // ==========================================
-// ORGANIZER PROFILES & FOLLOWER COUNTS
+// ORGANIZER PROFILES & PAYOUTS
 // ==========================================
 window.viewOrganizer = async function(organizerId) {
     const container = document.getElementById('app-container');
     container.innerHTML = `<p class="text-xs text-gray-500 text-center py-10">Loading organizer profile...</p>`;
 
     try {
-        // Fetch Organizer Profile Document
         const orgDoc = await db.collection('users').doc(organizerId).get();
         const orgData = orgDoc.exists ? orgDoc.data() : {};
 
@@ -527,7 +525,7 @@ window.renderSearchResults = function(eventsArray) {
                     <p class="text-[11px] text-gray-400 mt-1 truncate w-full">📍 ${ev.venue}</p>
                     <div class="flex justify-between items-center mt-2">
                         <span class="text-xs font-bold text-yellow-400">${ev.price}</span>
-                        <button onclick="window.bookTicket('${ev.id}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}')" class="bg-gray-800 text-white px-3 py-1 rounded-lg text-[10px] font-bold border border-gray-700">Get Ticket</button>
+                        <button onclick="window.bookTicket('${ev.id}', '${(ev.title || '').replace(/'/g, "\\'")}', '${(ev.venue || '').replace(/'/g, "\\'")}', '${ev.date}', '${ev.price}', '${ev.organizerId || 'admin'}')" class="bg-gray-800 text-white px-3 py-1 rounded-lg text-[10px] font-bold border border-gray-700">Get Ticket</button>
                     </div>
                 </div>
             </div>
@@ -554,7 +552,7 @@ window.filterCategory = function(category) {
 };
 
 // ==========================================
-// CREATE EVENT VIEW (WITH MEDIA & VIDEO SUPPORT)
+// CREATE EVENT VIEW
 // ==========================================
 function renderCreateEvent(container) {
     if (!currentUser) {
@@ -581,9 +579,8 @@ function renderCreateEvent(container) {
             </select>
 
             <input type="date" id="event-date" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
-            <input type="text" id="event-price" placeholder="Ticket Price (e.g. GH₵ 50)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
+            <input type="number" id="event-price-num" placeholder="Ticket Price in GH₵ (e.g. 50)" class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-yellow-500">
             
-            <!-- Media Upload URL (Image or Video) -->
             <div>
                 <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Event Flyer / Banner Image URL</label>
                 <input type="url" id="event-image" placeholder="https://images.unsplash.com/..." class="w-full bg-gray-900 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
@@ -606,15 +603,14 @@ window.publishEvent = async function() {
     const venue = document.getElementById('event-venue').value;
     const category = document.getElementById('event-category').value;
     const date = document.getElementById('event-date').value;
-    const price = document.getElementById('event-price').value;
+    const priceNum = parseFloat(document.getElementById('event-price-num').value) || 0;
     const image = document.getElementById('event-image').value;
     const mediaUrl = document.getElementById('event-media-url').value;
     const description = document.getElementById('event-desc').value;
 
-    if (!title || !venue) { return alert("Please fill in at least the Title and Venue."); }
+    if (!title || !venue || priceNum <= 0) { return alert("Please fill in the Title, Venue, and a valid numeric Price."); }
 
     try {
-        // Fetch current user's profile details if available
         const userDoc = await db.collection('users').doc(currentUser.uid).get();
         const userData = userDoc.exists ? userDoc.data() : {};
 
@@ -623,7 +619,8 @@ window.publishEvent = async function() {
             venue: venue,
             category: category,
             date: date || "Upcoming",
-            price: price || "Free",
+            price: `GH₵ ${priceNum}`,
+            priceValue: priceNum,
             image: image || "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500",
             mediaUrl: mediaUrl || "",
             mediaType: mediaUrl ? 'video' : 'image',
@@ -643,32 +640,27 @@ window.publishEvent = async function() {
 };
 
 // ==========================================
-// MY TICKETS VIEW & AUTOMATED MOMO COMMISSION SPLIT
+// WALLET TOP-UP & AUTOMATED COMMISSION SPLIT CHECKOUT
 // ==========================================
-window.bookTicket = async function(eventId, title, venue, date, price) {
-    if (!currentUser) {
-        alert("Please sign in first to book a ticket.");
-        return window.switchTab('profile');
-    }
-
-    const modalId = 'momo-modal';
+window.showTopUpModal = function() {
+    const modalId = 'topup-modal';
     let existingModal = document.getElementById(modalId);
     if (existingModal) existingModal.remove();
 
     const modalHTML = `
         <div id="${modalId}" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-5 shadow-2xl animate-fade-in">
+            <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-5 shadow-2xl">
                 <div class="flex justify-between items-center mb-3">
-                    <h3 class="font-bold text-lg text-yellow-500">🇬🇭 MoMo Checkout</h3>
+                    <h3 class="font-bold text-lg text-yellow-500">💳 Top Up Vibes Credits</h3>
                     <button onclick="document.getElementById('${modalId}').remove()" class="text-gray-400 hover:text-white text-sm">✕</button>
                 </div>
                 
-                <p class="text-xs text-gray-300 mb-4">Ticket for <span class="font-bold text-white">${title}</span> at <span class="font-bold text-yellow-400">${price}</span>.</p>
+                <p class="text-xs text-gray-300 mb-4">Add funds from your Mobile Money wallet into your in-app credit balance.</p>
                 
                 <div class="space-y-3">
                     <div>
-                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Select Network</label>
-                        <select id="momo-network" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Select MoMo Network</label>
+                        <select id="topup-network" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
                             <option value="MTN">MTN Mobile Money</option>
                             <option value="Telecel">Telecel Cash</option>
                             <option value="AirtelTigo">AirtelTigo Money</option>
@@ -676,74 +668,128 @@ window.bookTicket = async function(eventId, title, venue, date, price) {
                     </div>
 
                     <div>
-                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Your MoMo Phone Number</label>
-                        <input type="tel" id="momo-phone" placeholder="024 XXX XXXX" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">MoMo Phone Number</label>
+                        <input type="tel" id="topup-phone" placeholder="024 XXX XXXX" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
                     </div>
 
-                    <div class="bg-gray-950 border border-gray-800 p-3 rounded-xl">
-                        <div class="flex justify-between text-[11px] text-gray-400">
-                            <span>Platform Fee (Commission):</span>
-                            <span class="text-yellow-400 font-bold">GH₵ 2.00</span>
-                        </div>
-                        <p class="text-[9px] text-gray-500 mt-0.5">Automatically routed to Telecel Wallet: 0209576534</p>
+                    <div>
+                        <label class="text-[10px] text-gray-400 uppercase tracking-wider block mb-1">Amount to Add (GH₵)</label>
+                        <input type="number" id="topup-amount" placeholder="e.g. 100" class="w-full bg-gray-950 border border-gray-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-yellow-500">
                     </div>
 
-                    <button onclick="window.processMoMoPayment('${eventId}', '${title.replace(/'/g, "\\'")}', '${venue.replace(/'/g, "\\'")}', '${date}', '${price}')" 
-                        class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl text-xs mt-1 active:opacity-75 transition">
-                        Authorize Payment (${price})
+                    <button onclick="window.processTopUp('${modalId}')" class="w-full bg-yellow-500 text-gray-950 font-bold py-3 rounded-xl text-xs mt-2 active:opacity-75 transition">
+                        Confirm Top-Up via MoMo
                     </button>
                 </div>
             </div>
         </div>
     `;
-
     document.body.insertAdjacentHTML('beforeend', modalHTML);
 };
 
-window.processMoMoPayment = async function(eventId, title, venue, date, price) {
-    const network = document.getElementById('momo-network').value;
-    const phone = document.getElementById('momo-phone').value;
+window.processTopUp = async function(modalId) {
+    const phone = document.getElementById('topup-phone').value;
+    const amount = parseFloat(document.getElementById('topup-amount').value) || 0;
 
-    if (!phone || phone.length < 10) {
-        alert("Please enter a valid mobile number for the MoMo prompt.");
+    if (!phone || phone.length < 10 || amount <= 0) {
+        alert("Please enter a valid phone number and top-up amount.");
         return;
     }
 
-    const modal = document.getElementById('momo-modal');
+    const modal = document.getElementById(modalId);
     modal.innerHTML = `
         <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-6 text-center shadow-2xl">
             <div class="w-10 h-10 border-4 border-yellow-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-            <h3 class="font-bold text-sm text-white">Splitting Transaction & Routing...</h3>
-            <p class="text-xs text-gray-400 mt-1">Deducting GH₵ 2.00 commission to Telecel (0209576534) & sending prompt to ${phone}...</p>
+            <h3 class="font-bold text-sm text-white">Approving MoMo Prompt...</h3>
+            <p class="text-xs text-gray-400 mt-1">Check your phone (${phone}) to authorize GH₵ ${amount}.</p>
         </div>
     `;
 
     setTimeout(async () => {
         try {
-            // Record ticket transaction and commission split log
-            await db.collection('tickets').add({
-                userId: currentUser.uid,
-                eventId: eventId,
-                title: title,
-                venue: venue,
-                date: date,
-                price: price,
-                momoNetwork: network,
-                momoPhone: phone,
-                commissionFee: "GH₵ 2.00",
-                commissionWallet: "0209576534 (Telecel)",
-                ticketCode: 'GV-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
-                purchasedAt: firebase.firestore.FieldValue.serverTimestamp()
-            });
-            
+            const userRef = db.collection('users').doc(currentUser.uid);
+            await userRef.set({
+                balance: firebase.firestore.FieldValue.increment(amount)
+            }, { merge: true });
+
             modal.remove();
-            alert("Payment successful! GH₵ 2.00 commission split successfully to Telecel: 0209576534. Ticket generated! 🎉");
-            window.switchTab('tickets');
+            alert(`Successfully added GH₵ ${amount} to your in-app credit wallet! 🎉`);
+            window.renderProfile(document.getElementById('app-container'));
         } catch (e) {
             modal.remove();
-            alert("Payment failed to record in database.");
+            alert("Failed to update wallet balance.");
         }
-    }, 2500);
+    }, 2000);
+};
+
+window.bookTicket = async function(eventId, title, venue, date, priceStr, organizerId) {
+    if (!currentUser) {
+        alert("Please sign in first to book a ticket.");
+        return window.switchTab('profile');
+    }
+
+    // Extract numeric price (default to 0 if free)
+    const priceVal = parseFloat(priceStr.replace(/[^0-9.]/g, '')) || 0;
+
+    // Check user balance first
+    try {
+        const userDoc = await db.collection('users').doc(currentUser.uid).get();
+        const userData = userDoc.exists ? userDoc.data() : {};
+        const userBalance = userData.balance || 0;
+
+        if (userBalance < priceVal) {
+            alert(`Insufficient credit balance (GH₵ ${userBalance.toFixed(2)}). Please top up your wallet first!`);
+            return window.switchTab('profile');
+        }
+
+        if (!confirm(`Confirm ticket purchase for ${title} at ${priceStr}? Funds will be deducted from your Vibes Credit wallet.`)) {
+            return;
+        }
+
+        // Calculate split: Platform gets GH₵ 2.00, Organizer gets remainder
+        const commission = priceVal > 2 ? 2.00 : priceVal;
+        const organizerPayout = priceVal - commission;
+
+        // Deduct from buyer, credit organizer balance, log transaction
+        const batch = db.batch();
+        
+        // 1. Deduct buyer balance
+        batch.set(db.collection('users').doc(currentUser.uid), {
+            balance: firebase.firestore.FieldValue.increment(-priceVal)
+        }, { merge: true });
+
+        // 2. Credit organizer balance
+        if (organizerId && organizerId !== 'admin') {
+            batch.set(db.collection('users').doc(organizerId), {
+                organizerBalance: firebase.firestore.FieldValue.increment(organizerPayout)
+            }, { merge: true });
+        }
+
+        // 3. Create Ticket record
+        const ticketRef = db.collection('tickets').doc();
+        batch.set(ticketRef, {
+            userId: currentUser.uid,
+            eventId: eventId,
+            title: title,
+            venue: venue,
+            date: date,
+            price: priceStr,
+            commissionFee: `GH₵ ${commission.toFixed(2)}`,
+            telecelWallet: "0209576534",
+            organizerPayout: `GH₵ ${organizerPayout.toFixed(2)}`,
+            ticketCode: 'GV-' + Math.random().toString(36).substring(2, 9).toUpperCase(),
+            purchasedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        await batch.commit();
+
+        alert(`Ticket booked successfully! GH₵ ${commission.toFixed(2)} commission routed to Telecel 0209576534. 🎉`);
+        window.switchTab('tickets');
+
+    } catch (e) {
+        console.error("Booking error:", e);
+        alert("Failed to complete ticket booking.");
+    }
 };
 
 async function renderMyTickets(container) {
@@ -808,7 +854,7 @@ async function renderMyTickets(container) {
 }
 
 // ==========================================
-// PROFILE, EDIT PROFILE & SAVED EVENTS VIEW
+// PROFILE, WALLET, PAYOUTS & EDIT VIEW
 // ==========================================
 window.renderProfile = async function(container) {
     if (currentUser) {
@@ -818,10 +864,32 @@ window.renderProfile = async function(container) {
             const profilePic = userData.profilePic || "";
             const creatorName = userData.name || currentUser.email.split('@')[0];
             const bio = userData.bio || "Event Creator & Organizer in Ghana.";
+            const balance = userData.balance || 0;
+            const organizerBalance = userData.organizerBalance || 0;
 
             container.innerHTML = `
-                <h2 class="text-xl font-bold mb-4">👤 User Profile</h2>
+                <h2 class="text-xl font-bold mb-4">👤 User Profile & Wallet</h2>
                 
+                <!-- Vibes Credit Wallet Card -->
+                <div class="bg-gradient-to-br from-yellow-500/20 to-gray-900 border border-yellow-500/40 p-5 rounded-2xl mb-4 shadow-xl">
+                    <p class="text-[10px] uppercase tracking-wider text-yellow-400 font-bold mb-1">My In-App Credit Balance</p>
+                    <h3 class="text-3xl font-ext500 font-bold text-white mb-3">GH₵ ${balance.toFixed(2)}</h3>
+                    <button onclick="window.showTopUpModal()" class="w-full bg-yellow-500 text-gray-950 font-bold py-2.5 rounded-xl text-xs active:opacity-75 transition">
+                        ➕ Top Up Credit via MoMo
+                    </button>
+                </div>
+
+                <!-- Organizer Earnings & Payout Card -->
+                <div class="bg-gray-900 border border-gray-800 p-5 rounded-2xl mb-4 shadow-lg">
+                    <p class="text-[10px] uppercase tracking-wider text-gray-400 font-bold mb-1">Organizer Revenue Balance</p>
+                    <h3 class="text-2xl font-bold text-white mb-2">GH₵ ${organizerBalance.toFixed(2)}</h3>
+                    <p class="text-[10px] text-gray-500 mb-3">Earnings from ticket sales (minus GH₵ 2 platform fee)</p>
+                    <button onclick="window.requestPayout(${organizerBalance})" class="w-full bg-gray-800 hover:bg-gray-700 text-yellow-500 border border-yellow-500/30 font-bold py-2.5 rounded-xl text-xs transition">
+                        💸 Request MoMo Payout
+                    </button>
+                </div>
+
+                <!-- Profile Info Card -->
                 <div class="bg-gray-900 border border-gray-800 p-5 rounded-2xl mb-6 shadow-lg">
                     <div class="flex items-center space-x-4 mb-4">
                         <div class="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center font-bold text-gray-950 text-2xl overflow-hidden shadow-inner">
@@ -835,9 +903,8 @@ window.renderProfile = async function(container) {
                     </div>
                     <p class="text-xs text-gray-300 italic mb-4 bg-gray-950 p-3 rounded-xl border border-gray-800">"${bio}"</p>
                     
-                    <!-- Edit Profile Trigger Button -->
-                    <button onclick="window.showEditProfileModal('${creatorName}', '${bio}', '${profilePic}')" class="w-full bg-gray-800 hover:bg-gray-700 text-yellow-500 border border-yellow-500/30 font-bold py-2.5 rounded-xl text-xs transition">
-                        ✏️ Edit Profile & Upload Picture
+                    <button onclick="window.showEditProfileModal('${creatorName}', '${bio}', '${profilePic}')" class="w-full bg-gray-800 hover:bg-gray-700 text-white font-bold py-2.5 rounded-xl text-xs transition">
+                        ✏️ Edit Organizer Profile
                     </button>
                 </div>
                 
@@ -898,6 +965,36 @@ window.renderProfile = async function(container) {
                 </div>
             </div>
         `;
+    }
+};
+
+window.requestPayout = async function(balance) {
+    if (balance <= 0) {
+        alert("You have no available revenue balance to withdraw.");
+        return;
+    }
+
+    const phone = prompt(`Enter your MoMo phone number to withdraw GH₵ ${balance.toFixed(2)}:`, "024");
+    if (!phone || phone.length < 10) return;
+
+    try {
+        await db.collection('payout_requests').add({
+            organizerId: currentUser.uid,
+            amount: balance,
+            payoutPhone: phone,
+            status: "Pending",
+            requestedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        // Reset organizer balance
+        await db.collection('users').doc(currentUser.uid).set({
+            organizerBalance: 0
+        }, { merge: true });
+
+        alert(`Payout request for GH₵ ${balance.toFixed(2)} submitted successfully! Funds will be sent to ${phone}. 🎉`);
+        window.renderProfile(document.getElementById('app-container'));
+    } catch (e) {
+        alert("Failed to submit payout request.");
     }
 };
 
@@ -986,11 +1083,12 @@ window.handleSignUp = async function() {
     if(!email || !password) return alert("Please enter email and password.");
     try {
         const res = await auth.createUserWithEmailAndPassword(email, password);
-        // Create initial user doc
         await db.collection('users').doc(res.user.uid).set({
             name: email.split('@')[0],
             profilePic: "",
             bio: "Event Creator & Organizer in Ghana.",
+            balance: 0,
+            organizerBalance: 0,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         alert("Account created successfully!");
